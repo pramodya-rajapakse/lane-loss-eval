@@ -65,7 +65,7 @@ def plot_side_by_side(models_dict: dict, dataset, index: int, device: torch.devi
     fig, axes = plt.subplots(1, num_cols, figsize=(5 * num_cols, 3.8))
 
     axes[0].imshow(image_rgb)
-    axes[0].set_title(f"Input #{index}")
+    axes[0].set_title(f"Sample #{index}")
     axes[0].axis("off")
 
     image_batch = image_tensor.unsqueeze(0).to(device)

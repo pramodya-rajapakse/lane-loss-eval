@@ -76,12 +76,12 @@ def evaluate_model_on_split(
 
         # PR sweep
 
-        for threshold in pr_thresholds:
-            t_tp, t_fp, t_fn, t_tn = smp.metrics.get_stats(probabilities, masks_long, mode="binary", threshold=float(threshold))
-            pr_accumulate[threshold]["tp"].append(t_tp)
-            pr_accumulate[threshold]["fp"].append(t_fp)
-            pr_accumulate[threshold]["fn"].append(t_fn)
-            pr_accumulate[threshold]["tn"].append(t_tn)
+        for t in pr_thresholds:
+            t_tp, t_fp, t_fn, t_tn = smp.metrics.get_stats(probabilities, masks_long, mode="binary", threshold=float(t))
+            pr_accumulate[t]["tp"].append(t_tp)
+            pr_accumulate[t]["fp"].append(t_fp)
+            pr_accumulate[t]["fn"].append(t_fn)
+            pr_accumulate[t]["tn"].append(t_tn)
 
     # dataset summary
     summary = {
@@ -98,17 +98,17 @@ def evaluate_model_on_split(
 
     # pr curve points
     pr_rows = []
-    for threshold in pr_thresholds:
+    for t in pr_thresholds:
         metrics = compute_metrics(
-            torch.cat(pr_accumulate[threshold]["tp"], dim=0),
-            torch.cat(pr_accumulate[threshold]["fp"], dim=0),
-            torch.cat(pr_accumulate[threshold]["fn"], dim=0),
-            torch.cat(pr_accumulate[threshold]["tn"], dim=0),
+            torch.cat(pr_accumulate[t]["tp"], dim=0),
+            torch.cat(pr_accumulate[t]["fp"], dim=0),
+            torch.cat(pr_accumulate[t]["fn"], dim=0),
+            torch.cat(pr_accumulate[t]["tn"], dim=0),
         )
         pr_rows.append({
             "exp_name": experiment_name,
             "split": split_name,
-            "threshold": float(threshold),
+            "threshold": float(t),
             **metrics
         })
 
