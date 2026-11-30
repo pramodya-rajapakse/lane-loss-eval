@@ -1,6 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 import torch
+import torch.nn.functional as F
 import segmentation_models_pytorch as smp
 
 from src.dataset import unnormalize
@@ -56,10 +57,22 @@ def plot_pr_curves(pr_df, split="glare"):
 
 
 @torch.no_grad()
-def plot_side_by_side(models_dict: dict, dataset, index: int, device: torch.device, threshold: float = 0.5):
+def plot_side_by_side(models_dict: dict, dataset, index: int, device: torch.device, threshold: float = 0.5, fp_radius: int = 3):
     image_tensor, mask_tensor = dataset[index]
     image_rgb = unnormalize(image_tensor)
     ground_truth = mask_tensor.squeeze().numpy().astype(np.uint8)
+
+    dilated_ground_truth = (
+        F.max_pool2d(
+            mask_tensor.float().view(1, 1, *ground_truth.shape),
+            kernel_size=2 * fp_radius + 1,
+            stride=1,
+            padding=fp_radius,
+        )
+        .squeeze()
+        .numpy()
+        .astype(np.uint8)
+    )
 
     num_cols = 1 + len(models_dict)
     fig, axes = plt.subplots(1, num_cols, figsize=(5 * num_cols, 3.8))
@@ -78,9 +91,17 @@ def plot_side_by_side(models_dict: dict, dataset, index: int, device: torch.devi
 
         prediction = (probabilities.squeeze().cpu().numpy() > threshold).astype(np.uint8)
         overlay = image_rgb.copy()
-        overlay[(prediction == 1) & (ground_truth == 1)] = overlay[(prediction == 1) & (ground_truth == 1)] * 0.4 + np.array([0.0, 1.0, 0.0]) * 0.6
-        overlay[(prediction == 1) & (ground_truth == 0)] = overlay[(prediction == 1) & (ground_truth == 0)] * 0.4 + np.array([1.0, 0.0, 0.0]) * 0.6
-        overlay[(prediction == 0) & (ground_truth == 1)] = overlay[(prediction == 0) & (ground_truth == 1)] * 0.4 + np.array([0.0, 0.4, 1.0]) * 0.6
+
+        tp_mask = (prediction == 1) & (ground_truth == 1)
+        bfp_mask = (prediction == 1) & (ground_truth == 0) & (dilated_ground_truth == 1)
+        ffp_mask = (prediction == 1) & (ground_truth == 0) & (dilated_ground_truth == 0)
+        fn_mask = (prediction == 0) & (ground_truth == 1)
+
+
+        overlay[tp_mask] = overlay[tp_mask] * 0.4 + np.array([0.0, 1.0, 0.0]) * 0.6
+        overlay[bfp_mask] = overlay[bfp_mask] * 0.4 + np.array([1.0, 0.85, 0.0]) * 0.6
+        overlay[ffp_mask] = overlay[ffp_mask] * 0.4 + np.array([1.0, 0.0, 0.0]) * 0.6
+        overlay[fn_mask] = overlay[fn_mask] * 0.4 + np.array([0.0, 0.4, 1.0]) * 0.6
 
         ax.imshow(overlay)
         ax.set_title(f"{name}\nF1={metrics['f1']:.2f} - P={metrics['precision']:.2f} - FDR={metrics['fdr']:.2f}", fontsize=9)

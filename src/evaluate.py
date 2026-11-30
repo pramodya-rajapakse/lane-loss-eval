@@ -2,6 +2,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 import segmentation_models_pytorch as smp
 from tqdm.auto import tqdm
@@ -10,7 +11,22 @@ from src.load import ExperimentList, get_device
 
 
 LOWER_IS_BETTER = {"fdr", "fnr"}
+EPSILON = 1e-7
 
+
+def split_fp_boundary_far(predictions: torch.Tensor, targets: torch.Tensor, radius: int = 3):
+    predictions_b = predictions.bool()
+    ground_truth_b = targets.bool()
+
+    # binary dilation 
+    k = 2 * radius + 1
+    dilated_ground_truth = F.max_pool2d(ground_truth_b.float(), kernel_size=k, stride=1, padding=radius).bool()
+
+    fp_mask = predictions_b & ~ground_truth_b
+    boundary_fp = (fp_mask & dilated_ground_truth).sum(dim=(1, 2, 3))
+    far_fp = (fp_mask & ~dilated_ground_truth).sum(dim=(1, 2, 3))
+
+    return boundary_fp, far_fp
 
 def compute_metrics(tp: torch.Tensor, fp: torch.Tensor, fn: torch.Tensor, tn: torch.Tensor) -> dict:
     return {
@@ -33,6 +49,7 @@ def evaluate_model_on_split(
     device: torch.device,
     batch_size: int = 16,
     threshold: float = 0.5,
+    fp_radius: int = 3,
     pr_thresholds: np.ndarray | None = None,
 ):
     if pr_thresholds is None:
@@ -40,7 +57,7 @@ def evaluate_model_on_split(
 
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=0)
 
-    tp_all, fp_all, fn_all, tn_all = [], [], [], []
+    tp_all, fp_all, fn_all, tn_all, all_bfp, all_ffp = [], [], [], [], [], []
     pr_accumulate = {t: {"tp": [], "fp": [], "fn": [], "tn": []} for t in pr_thresholds}
     per_image_rows = []
     global_index = 0
@@ -59,6 +76,13 @@ def evaluate_model_on_split(
         fn_all.append(fn_c)
         tn_all.append(tn_c)
 
+        # false positive classification
+        predictions_binned = (probabilities >= threshold).int()
+        bfp, ffp = split_fp_boundary_far(predictions_binned, masks, radius=fp_radius)
+        bfp_c, ffp_c = bfp.cpu(), ffp.cpu()
+        all_bfp.append(bfp_c)
+        all_ffp.append(ffp_c)
+
         for b in range(tp_c.shape[0]):
             metrics = compute_metrics(tp_c[b:b+1], fp_c[b:b+1], fn_c[b:b+1], tn_c[b:b+1])
             per_image_rows.append({
@@ -70,6 +94,9 @@ def evaluate_model_on_split(
                 "fp": int(fp_c[b].item()),
                 "fn": int(fn_c[b].item()),
                 "tn": int(tn_c[b].item()),
+                "boundary_fp": int(bfp_c[b].item()),
+                "far_fp": int(ffp_c[b].item()),
+                "far_fdr": ffp_c[b] / (tp_c[b] + fp_c[b] + EPSILON),
                 **metrics,
             })
             global_index += 1
@@ -84,16 +111,28 @@ def evaluate_model_on_split(
             pr_accumulate[t]["tn"].append(t_tn)
 
     # dataset summary
+
+    cat_tp = torch.cat(tp_all, dim=0)
+    cat_fp = torch.cat(fp_all, dim=0)
+    cat_fn = torch.cat(fn_all, dim=0)
+    cat_tn = torch.cat(tn_all, dim=0)
+
+    summary_metrics = compute_metrics(cat_tp, cat_fp, cat_fn, cat_tn)
+
+    total_tp = cat_tp.sum().item()
+    total_fp = cat_fp.sum().item()
+    total_fn = cat_fn.sum().item()
+    total_bfp = torch.cat(all_bfp, dim=0).sum().item()
+    total_ffp = torch.cat(all_ffp, dim=0).sum().item()
+
     summary = {
         "exp_name": experiment_name,
         "split": split_name,
         "threshold": threshold,
-        **compute_metrics(
-            torch.cat(tp_all, dim=0),
-            torch.cat(fp_all, dim=0),
-            torch.cat(fn_all, dim=0),
-            torch.cat(tn_all, dim=0),
-        )
+        **summary_metrics,
+        "boundary_fp_rate": total_bfp / (total_fp + EPSILON),
+        "far_fdr": total_ffp / (total_tp + total_fp + EPSILON),
+        "f1_tolerant": (2 * (total_tp + total_bfp)) / (2 * (total_tp + total_bfp) + total_ffp + total_fn + EPSILON),
     }
 
     # pr curve points

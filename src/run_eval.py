@@ -7,8 +7,8 @@ cv2.setNumThreads(0)
 torch.set_num_threads(1)
 
 if __name__ == "__main__":
-    experiment_list = ExperimentList("checkpoints")
-    datasets = get_test_datasets("data/culane_subset")
+    experiment_list = ExperimentList("../../checkpoints")
+    datasets = get_test_datasets("../../data/culane_subset")
 
     evaluate_all(
         experiment_list=experiment_list,
