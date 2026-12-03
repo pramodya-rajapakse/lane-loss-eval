@@ -1,0 +1,15 @@
+{
+  "exp_name": "exp10_10k_mobilenetv2_focal_tversky_a07_b03_g075_blur_s2",
+  "seed": 42,
+  "encoder_name": "mobilenet_v2",
+  "decoder_attention": null,
+  "loss_name": "focal_tversky",
+  "tversky_alpha": 0.7,
+  "tversky_beta": 0.3,
+  "tversky_gamma": 0.75,
+  "lr": 0.0001,
+  "weight_decay": 0.0001,
+  "batch_size": 16,
+  "epochs": 12,
+  "threshold": 0.5
+}

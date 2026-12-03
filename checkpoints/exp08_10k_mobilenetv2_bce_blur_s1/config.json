@@ -1,0 +1,12 @@
+{
+  "exp_name": "exp08_10k_mobilenetv2_bce_blur_s1",
+  "seed": 42,
+  "encoder_name": "mobilenet_v2",
+  "decoder_attention": null,
+  "loss_name": "bce",
+  "lr": 0.0001,
+  "weight_decay": 0.0001,
+  "batch_size": 16,
+  "epochs": 12,
+  "threshold": 0.5
+}

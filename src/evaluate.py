@@ -13,6 +13,12 @@ from src.load import ExperimentList, get_device
 LOWER_IS_BETTER = {"fdr", "fnr"}
 EPSILON = 1e-7
 
+# PR sweep grid. Dense at both ends because Tversky/Dice-style losses shift the
+# probability distribution (best-F1 threshold for several models was the old 0.05 edge)
+DEFAULT_PR_THRESHOLDS = np.round(
+    np.concatenate([[0.01, 0.02, 0.03], np.linspace(0.05, 0.95, 19), [0.97, 0.99]]), 2
+)
+
 
 def split_fp_boundary_far(predictions: torch.Tensor, targets: torch.Tensor, radius: int = 3):
     predictions_b = predictions.bool()
@@ -53,7 +59,7 @@ def evaluate_model_on_split(
     pr_thresholds: np.ndarray | None = None,
 ):
     if pr_thresholds is None:
-        pr_thresholds = np.round(np.linspace(0.05, 0.95, 19), 2)
+        pr_thresholds = DEFAULT_PR_THRESHOLDS
 
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=0)
 
@@ -96,7 +102,7 @@ def evaluate_model_on_split(
                 "tn": int(tn_c[b].item()),
                 "boundary_fp": int(bfp_c[b].item()),
                 "far_fp": int(ffp_c[b].item()),
-                "far_fdr": ffp_c[b] / (tp_c[b] + fp_c[b] + EPSILON),
+                "far_fdr": (ffp_c[b] / (tp_c[b] + fp_c[b] + EPSILON)).item(),
                 **metrics,
             })
             global_index += 1
