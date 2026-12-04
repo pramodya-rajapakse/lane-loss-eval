@@ -1,4 +1,4 @@
-# lane-loss-eval
+# Evaluating Loss Functions for Lane Marking Segmentation in Night and Glare Conditions
 ## ECS-174 Fall 2026 Final Project
 
 This project repository contains the code for an analysis of different semantic segmentation loss functions on the task of lane line detection. The analysis focuses on difficult scenarios like nighttime driving and glare.
